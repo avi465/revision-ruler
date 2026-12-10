@@ -1,0 +1,466 @@
+{
+  "name": "revision-ruler",
+  "displayName": "Revision Ruler",
+  "description": "Fast, Eclipse-style Git revision ruler beside line numbers with color-by-author/age/commit, rich hover cards, and realtime worker-thread diff mapping.",
+  "version": "1.0.0",
+  "publisher": "avinash-karmjit",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "galleryBanner": {
+    "color": "#1e293b",
+    "theme": "dark"
+  },
+  "qna": "marketplace",
+  "keywords": [
+    "git",
+    "blame",
+    "revision",
+    "eclipse",
+    "annotate",
+    "gutter",
+    "ruler",
+    "diff",
+    "history"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/avi465/revision-ruler.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Visualization"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "eclipseRevisionInfo.toggle",
+        "title": "Team: Toggle Show Revision Information",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "eclipseRevisionInfo.show",
+        "title": "Team: Show Revision Information",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "eclipseRevisionInfo.hide",
+        "title": "Team: Hide Revision Information",
+        "icon": "$(close)"
+      },
+      {
+        "command": "eclipseRevisionInfo.refresh",
+        "title": "Team: Refresh Revision Information",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "eclipseRevisionInfo.setColorMode",
+        "title": "Team: Switch Revision Coloring Mode",
+        "icon": "$(symbol-color)"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByAuthor",
+        "title": "Color by Author"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByAuthorActive",
+        "title": "✓ Color by Author"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByCombined",
+        "title": "Color by Author & Date (Combined)"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByCombinedActive",
+        "title": "✓ Color by Author & Date (Combined)"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByDate",
+        "title": "Color by Date (Age Heatmap)"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByDateActive",
+        "title": "✓ Color by Date (Age Heatmap)"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByCommit",
+        "title": "Color by Commit"
+      },
+      {
+        "command": "eclipseRevisionInfo.colorByCommitActive",
+        "title": "✓ Color by Commit"
+      },
+      {
+        "command": "eclipseRevisionInfo.showRevisionId",
+        "title": "Show Revision IDs in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.hideRevisionId",
+        "title": "✓ Hide Revision IDs in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.showAuthor",
+        "title": "Show Author Name in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.hideAuthor",
+        "title": "✓ Hide Author Name in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.showDate",
+        "title": "Show Commit Date in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.hideDate",
+        "title": "✓ Hide Commit Date in Margin"
+      },
+      {
+        "command": "eclipseRevisionInfo.enableHighlightSameCommit",
+        "title": "Highlight Same Commit Lines"
+      },
+      {
+        "command": "eclipseRevisionInfo.disableHighlightSameCommit",
+        "title": "✓ Hide Same Commit Highlight"
+      },
+      {
+        "command": "eclipseRevisionInfo.enableLineHover",
+        "title": "Show Revision Hover on Code Lines"
+      },
+      {
+        "command": "eclipseRevisionInfo.disableLineHover",
+        "title": "✓ Hide Revision Hover on Code Lines"
+      },
+      {
+        "command": "eclipseRevisionInfo.showCommitDiff",
+        "title": "Show Commit Diff"
+      },
+      {
+        "command": "eclipseRevisionInfo.openFileAtRevision",
+        "title": "Open File at This Revision"
+      },
+      {
+        "command": "eclipseRevisionInfo.compareWithRevision",
+        "title": "Compare with This Revision"
+      },
+      {
+        "command": "eclipseRevisionInfo.copyCommitHash",
+        "title": "Copy Commit Hash"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "eclipseRevisionInfo.submenu",
+        "label": "Team: Revision Information",
+        "icon": "$(git-commit)"
+      },
+      {
+        "id": "eclipseRevisionInfo.coloringSubmenu",
+        "label": "Coloring Mode"
+      },
+      {
+        "id": "eclipseRevisionInfo.displaySubmenu",
+        "label": "Show in Ruler Margin"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "eclipseRevisionInfo.toggle",
+          "when": "editorTextFocus",
+          "group": "navigation@100"
+        }
+      ],
+      "editor/lineNumber/context": [
+        {
+          "command": "eclipseRevisionInfo.show",
+          "when": "!eclipseRevisionInfo.active",
+          "group": "1_team@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.hide",
+          "when": "eclipseRevisionInfo.active",
+          "group": "1_team@1"
+        },
+        {
+          "submenu": "eclipseRevisionInfo.submenu",
+          "when": "eclipseRevisionInfo.active",
+          "group": "1_team@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "eclipseRevisionInfo.show",
+          "when": "!eclipseRevisionInfo.active",
+          "group": "team@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.hide",
+          "when": "eclipseRevisionInfo.active",
+          "group": "team@1"
+        },
+        {
+          "submenu": "eclipseRevisionInfo.submenu",
+          "when": "eclipseRevisionInfo.active",
+          "group": "team@2"
+        }
+      ],
+      "eclipseRevisionInfo.submenu": [
+        {
+          "command": "eclipseRevisionInfo.showCommitDiff",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.openFileAtRevision",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.compareWithRevision",
+          "group": "1_actions@3"
+        },
+        {
+          "command": "eclipseRevisionInfo.copyCommitHash",
+          "group": "1_actions@4"
+        },
+        {
+          "submenu": "eclipseRevisionInfo.coloringSubmenu",
+          "group": "2_options@1"
+        },
+        {
+          "submenu": "eclipseRevisionInfo.displaySubmenu",
+          "group": "2_options@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.refresh",
+          "group": "3_manage@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.hide",
+          "group": "3_manage@2"
+        }
+      ],
+      "eclipseRevisionInfo.coloringSubmenu": [
+        {
+          "command": "eclipseRevisionInfo.colorByAuthor",
+          "when": "eclipseRevisionInfo.colorMode != 'author'",
+          "group": "coloring@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByAuthorActive",
+          "when": "eclipseRevisionInfo.colorMode == 'author'",
+          "group": "coloring@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByCombined",
+          "when": "eclipseRevisionInfo.colorMode != 'combined'",
+          "group": "coloring@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByCombinedActive",
+          "when": "eclipseRevisionInfo.colorMode == 'combined'",
+          "group": "coloring@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByDate",
+          "when": "eclipseRevisionInfo.colorMode != 'date'",
+          "group": "coloring@3"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByDateActive",
+          "when": "eclipseRevisionInfo.colorMode == 'date'",
+          "group": "coloring@3"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByCommit",
+          "when": "eclipseRevisionInfo.colorMode != 'commit'",
+          "group": "coloring@4"
+        },
+        {
+          "command": "eclipseRevisionInfo.colorByCommitActive",
+          "when": "eclipseRevisionInfo.colorMode == 'commit'",
+          "group": "coloring@4"
+        }
+      ],
+      "eclipseRevisionInfo.displaySubmenu": [
+        {
+          "command": "eclipseRevisionInfo.showRevisionId",
+          "when": "!eclipseRevisionInfo.showRevisionId",
+          "group": "display@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.hideRevisionId",
+          "when": "eclipseRevisionInfo.showRevisionId",
+          "group": "display@1"
+        },
+        {
+          "command": "eclipseRevisionInfo.showAuthor",
+          "when": "!eclipseRevisionInfo.showAuthor",
+          "group": "display@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.hideAuthor",
+          "when": "eclipseRevisionInfo.showAuthor",
+          "group": "display@2"
+        },
+        {
+          "command": "eclipseRevisionInfo.showDate",
+          "when": "!eclipseRevisionInfo.showDate",
+          "group": "display@3"
+        },
+        {
+          "command": "eclipseRevisionInfo.hideDate",
+          "when": "eclipseRevisionInfo.showDate",
+          "group": "display@3"
+        },
+        {
+          "command": "eclipseRevisionInfo.enableHighlightSameCommit",
+          "when": "!eclipseRevisionInfo.highlightSameCommit",
+          "group": "display@4"
+        },
+        {
+          "command": "eclipseRevisionInfo.disableHighlightSameCommit",
+          "when": "eclipseRevisionInfo.highlightSameCommit",
+          "group": "display@4"
+        },
+        {
+          "command": "eclipseRevisionInfo.enableLineHover",
+          "when": "!eclipseRevisionInfo.showLineHover",
+          "group": "display@5"
+        },
+        {
+          "command": "eclipseRevisionInfo.disableLineHover",
+          "when": "eclipseRevisionInfo.showLineHover",
+          "group": "display@5"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Eclipse Revision Information",
+      "properties": {
+        "eclipseRevisionInfo.colorMode": {
+          "type": "string",
+          "enum": [
+            "author",
+            "combined",
+            "date",
+            "commit"
+          ],
+          "enumDescriptions": [
+            "Color by Author: assign a distinct high-contrast color per author in the file.",
+            "Combined (Author + Date): distinct hue per author, shaded by commit age.",
+            "Color by Date: cool-to-warm age heatmap across commits.",
+            "Color by Commit: assign a distinct high-contrast color per commit cluster."
+          ],
+          "default": "author",
+          "description": "How revision ruler bars are color-coded."
+        },
+        "eclipseRevisionInfo.rulerPosition": {
+          "type": "string",
+          "enum": [
+            "besideLineNumber",
+            "glyphMargin"
+          ],
+          "enumDescriptions": [
+            "Render a slim hoverable Eclipse-style color bar beside the line numbers with a pointer cursor and direct hover card.",
+            "Render in the outer glyph margin before the line numbers (VS Code does not dispatch hover events on the outer glyph margin)."
+          ],
+          "default": "besideLineNumber",
+          "description": "Where the vertical colored revision bar is rendered."
+        },
+        "eclipseRevisionInfo.showGutterBars": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show slim color-coded revision bars and overview ruler marks."
+        },
+        "eclipseRevisionInfo.uncommittedStyle": {
+          "type": "string",
+          "enum": [
+            "none",
+            "solid",
+            "subtle"
+          ],
+          "enumDescriptions": [
+            "Hide our revision bar on uncommitted/edited lines so VS Code's built-in green/blue diff bar handles them cleanly.",
+            "Render uncommitted lines as a solid soft-green bar.",
+            "Render uncommitted lines as a subtle translucent green bar."
+          ],
+          "default": "none",
+          "description": "How uncommitted local changes are rendered in the revision bar."
+        },
+        "eclipseRevisionInfo.showRevisionId": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show compact short revision IDs in the margin (off by default like Eclipse)."
+        },
+        "eclipseRevisionInfo.showAuthor": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show compact author names in the margin (off by default like Eclipse)."
+        },
+        "eclipseRevisionInfo.showDate": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show compact commit dates in the margin (off by default like Eclipse)."
+        },
+        "eclipseRevisionInfo.authorMaxLength": {
+          "type": "number",
+          "default": 10,
+          "minimum": 4,
+          "maximum": 24,
+          "description": "Maximum character width of author names when 'Show Author Name in Margin' is enabled."
+        },
+        "eclipseRevisionInfo.showLineHover": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show revision hover popup when hovering over code lines (off by default; note VS Code does not dispatch hover events on the outer glyph margin before line numbers)."
+        },
+        "eclipseRevisionInfo.highlightSameCommit": {
+          "type": "boolean",
+          "default": false,
+          "description": "Subtly outline lines belonging to the same commit as the cursor (off by default so editor text stays crisp like Eclipse)."
+        },
+        "eclipseRevisionInfo.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the current line's revision summary in the VS Code status bar."
+        },
+        "eclipseRevisionInfo.ignoreWhitespace": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ignore whitespace-only changes when blaming revisions (git blame -w). Disabling keeps blame significantly faster."
+        },
+        "eclipseRevisionInfo.autoEnable": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically show revision information when opening files inside a Git repository."
+        },
+        "eclipseRevisionInfo.dateFormat": {
+          "type": "string",
+          "enum": [
+            "relative",
+            "iso",
+            "local"
+          ],
+          "default": "relative",
+          "description": "How dates are formatted in margin annotations and status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.7.0"
+  }
+}

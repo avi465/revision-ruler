@@ -1,0 +1,74 @@
+import * as assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { UNCOMMITTED_HASH } from '../git/blameParser';
+import {
+  computeLineMapping,
+  mapBlameRunsToWorking,
+  splitLinesFast,
+} from '../git/lineDiff';
+import { BlameRun, CommitRevisionInfo } from '../git/types';
+
+function makeCommit(hashSuffix: string, isUncommitted = false): CommitRevisionInfo {
+  const hash = isUncommitted ? UNCOMMITTED_HASH : hashSuffix.padEnd(40, 'a');
+  return {
+    hash,
+    shortHash: isUncommitted ? 'working' : hash.slice(0, 7),
+    isUncommitted,
+    isBoundary: false,
+    author: 'Dev',
+    authorEmail: 'dev@example.com',
+    authorTime: 1700000000,
+    authorTz: '+0000',
+    committer: 'Dev',
+    committerEmail: 'dev@example.com',
+    committerTime: 1700000000,
+    summary: 'commit',
+    fullMessage: 'commit',
+  };
+}
+
+describe('lineDiff', () => {
+  it('splits LF and CRLF lines identically matching git line counts', () => {
+    assert.deepEqual(splitLinesFast('a\nb\n'), ['a', 'b']);
+    assert.deepEqual(splitLinesFast('a\r\nb\r\n'), ['a', 'b']);
+    assert.deepEqual(splitLinesFast('a\nb\n\n'), ['a', 'b', '']);
+    assert.deepEqual(splitLinesFast('a\nb'), ['a', 'b']);
+    assert.deepEqual(splitLinesFast(''), []);
+  });
+
+  it('maps unchanged lines across insertions, deletions, and replacements accurately', () => {
+    const head = ['line1', 'line2', 'line3', 'line4', 'line5'];
+    const current = ['line1', 'insertedA', 'insertedB', 'line2', 'modified4', 'line5'];
+
+    const mapping = computeLineMapping(head, current);
+    assert.deepEqual(Array.from(mapping), [1, 0, 0, 2, 0, 5]);
+  });
+
+  it('maps cached HEAD BlameRun intervals onto working copy with uncommitted runs for edits', () => {
+    const c1 = makeCommit('1111111');
+    const c2 = makeCommit('2222222');
+    const uncommitted = makeCommit('0', true);
+
+    const headRuns: BlameRun[] = [
+      { startLine: 1, endLine: 2, origStartLine: 1, commit: c1 },
+      { startLine: 3, endLine: 5, origStartLine: 3, commit: c2 },
+    ];
+
+    const head = ['a', 'b', 'c', 'd', 'e'];
+    const current = ['a', 'new1', 'b', 'c', 'd_mod', 'e'];
+    const mapping = computeLineMapping(head, current);
+    const mapped = mapBlameRunsToWorking(headRuns, mapping, uncommitted);
+
+    assert.deepEqual(
+      mapped.map((r) => [r.startLine, r.endLine, r.commit.shortHash, r.commit.isUncommitted]),
+      [
+        [1, 1, '1111111', false],
+        [2, 2, 'working', true],
+        [3, 3, '1111111', false],
+        [4, 4, '2222222', false],
+        [5, 5, 'working', true],
+        [6, 6, '2222222', false],
+      ]
+    );
+  });
+});
