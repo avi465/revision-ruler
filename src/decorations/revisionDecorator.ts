@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { applyEditToRuns, lowerBoundRun, UNCOMMITTED_HASH } from '../git/blameParser';
+import { lowerBoundRun, UNCOMMITTED_HASH } from '../git/blameParser';
 import { BlameWorkerClient } from '../git/workerClient';
 import {
   ColorMode,
@@ -13,7 +13,7 @@ import {
   getRevisionColor,
   GutterSegmentShape,
 } from './colorPalette';
-import { formatEndOfLineAnnotation } from './formatter';
+import { formatMarginAnnotation } from './formatter';
 import { buildRevisionHoverCard } from './hoverBuilder';
 
 interface CommitVisualCacheEntry {
@@ -45,7 +45,9 @@ const FULL_FILE_LINE_THRESHOLD = 2500;
 const VIEWPORT_FAST_PATH_LINE_THRESHOLD = 2500;
 const VIEWPORT_OVERSCAN = 40;
 const VIEWPORT_REPAINT_MARGIN = 15;
-const EDIT_DEBOUNCE_MS = 80;
+const EDIT_DEBOUNCE_MS = 50;
+const LARGE_FILE_EDIT_DEBOUNCE_MS = 140;
+const LARGE_FILE_EDIT_THRESHOLD = 5000;
 const SCROLL_DEBOUNCE_MS = 24;
 const PREFETCH_DEBOUNCE_MS = 100;
 const DEFAULT_AUTHOR_MAX_LENGTH = 16;
@@ -62,13 +64,13 @@ export class RevisionDecorator implements vscode.Disposable {
   private hasEverEnabled = false;
 
   // Used only when the user enables optional Eclipse info columns (ID / Author / Date),
-  // rendered at end-of-line (`after`) so code indentation and editing are never disturbed.
+  // rendered in fixed-width aligned left-margin columns before code (Eclipse style).
   private readonly inlineAnnotationDecorationType: vscode.TextEditorDecorationType;
   private readonly glyphTypePool = new Map<string, vscode.TextEditorDecorationType>();
 
   constructor(private readonly workerClient: BlameWorkerClient) {
     this.inlineAnnotationDecorationType = vscode.window.createTextEditorDecorationType({
-      rangeBehavior: vscode.DecorationRangeBehavior.OpenClosed,
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
       cursor: 'pointer',
     });
   }
@@ -121,7 +123,7 @@ export class RevisionDecorator implements vscode.Disposable {
       const currentText = doc.isDirty ? doc.getText() : undefined;
       void this.loadBlameCoalesced(key, doc.uri.fsPath, currentText, false)
         .then((blame) => {
-          if (blame) {
+          if (blame && !doc.isClosed && doc.version === docVersion) {
             this.setCachedBlame(key, blame, docVersion);
           }
         })
@@ -183,6 +185,10 @@ export class RevisionDecorator implements vscode.Disposable {
             return;
           }
           if (mapped) {
+            if (doc.version !== docVersion) {
+              this.scheduleWorkingDiff(doc);
+              return;
+            }
             this.setCachedBlame(key, mapped, docVersion);
             this.applyDecorations(this.findEditor(key, editor), mapped);
             return;
@@ -216,7 +222,8 @@ export class RevisionDecorator implements vscode.Disposable {
             !partial ||
             this.requestSeq.get(key) !== seq ||
             !this.activeUris.has(key) ||
-            this.blameCache.has(key)
+            this.blameCache.has(key) ||
+            doc.version !== docVersion
           ) {
             return;
           }
@@ -249,6 +256,13 @@ export class RevisionDecorator implements vscode.Disposable {
             'This file has no committed Git revision history yet.'
           );
         }
+        return;
+      }
+
+      if (doc.version !== docVersion) {
+        // Document changed while git blame was running; re-map against the latest buffer
+        // instead of painting stale line attributions.
+        this.scheduleWorkingDiff(doc);
         return;
       }
 
@@ -321,9 +335,10 @@ export class RevisionDecorator implements vscode.Disposable {
   }
 
   /**
-   * Fast O(K) incremental run update directly from `event.contentChanges` (zero
-   * `doc.getText()`, zero worker IPC). Falls back to worker Myers diff on undo/redo
-   * so reverted lines regain their exact original commit attribution.
+   * Synchronizes revision glyphs and Eclipse left-margin annotations against the
+   * exact `HEAD` baseline using the worker-thread Myers line diff (zero git spawns).
+   * Guarantees accurate attribution across typing, Enter at line boundaries, full-line
+   * deletions, backspacing back to HEAD, formatting, paste, undo, redo, and revert.
    */
   public handleTextDocumentChange(
     event: vscode.TextDocumentChangeEvent,
@@ -335,73 +350,20 @@ export class RevisionDecorator implements vscode.Disposable {
       return;
     }
 
-    const isUndoRedo =
-      event.reason === vscode.TextDocumentChangeReason.Undo ||
-      event.reason === vscode.TextDocumentChangeReason.Redo;
+    this.scheduleWorkingDiff(doc, onUpdated);
+  }
 
-    const state = this.editorStates.get(key);
-    if (!isUndoRedo && state) {
-      let nextRuns = state.blame.runs;
-      let uncommittedCommit = state.blame.commits.get(UNCOMMITTED_HASH);
-      if (!uncommittedCommit) {
-        uncommittedCommit = createUncommittedCommit();
-      }
-
-      // Apply multi-cursor / multi-range edits bottom-to-top so line numbers stay valid.
-      const ordered =
-        event.contentChanges.length > 1
-          ? [...event.contentChanges].sort(
-              (a, b) =>
-                b.range.start.line - a.range.start.line ||
-                b.range.start.character - a.range.start.character
-            )
-          : event.contentChanges;
-
-      for (const change of ordered) {
-        const startLine = change.range.start.line + 1;
-        const oldEndLine = change.range.end.line + 1;
-        const newLinesAdded = countNewlines(change.text);
-        nextRuns = applyEditToRuns(
-          nextRuns,
-          startLine,
-          oldEndLine,
-          newLinesAdded,
-          uncommittedCommit
-        );
-      }
-
-      const nextBlame: FileBlameResult = {
-        ...state.blame,
-        runs: nextRuns,
-        lineCount: doc.lineCount,
-      };
-      state.blame = nextBlame;
-      this.setCachedBlame(key, nextBlame, doc.version);
-
-      this.cancelTimer(this.editTimers, key);
-      const timer = setTimeout(() => {
-        this.editTimers.delete(key);
-        if (!this.activeUris.has(key) || doc.isClosed) {
-          return;
-        }
-        const currentState = this.editorStates.get(key);
-        if (!currentState) {
-          return;
-        }
-        const editor = vscode.window.visibleTextEditors.find(
-          (e) => e.document.uri.toString() === key
-        );
-        if (editor) {
-          this.applyDecorations(editor, currentState.blame);
-          onUpdated?.(editor);
-        }
-      }, EDIT_DEBOUNCE_MS);
-      this.editTimers.set(key, timer);
-      return;
-    }
-
-    // Undo/redo or no state yet -> exact Myers diff in worker
+  private scheduleWorkingDiff(
+    doc: vscode.TextDocument,
+    onUpdated?: (editor: vscode.TextEditor) => void
+  ): void {
+    const key = doc.uri.toString();
     this.cancelTimer(this.editTimers, key);
+    const delay =
+      doc.lineCount > LARGE_FILE_EDIT_THRESHOLD
+        ? LARGE_FILE_EDIT_DEBOUNCE_MS
+        : EDIT_DEBOUNCE_MS;
+
     const timer = setTimeout(() => {
       this.editTimers.delete(key);
       if (!this.activeUris.has(key) || doc.isClosed) {
@@ -414,22 +376,27 @@ export class RevisionDecorator implements vscode.Disposable {
       void this.workerClient
         .mapWorkingText(doc.uri.fsPath, doc.getText(), false)
         .then((blame) => {
-          if (!blame || this.requestSeq.get(key) !== seq || !this.activeUris.has(key)) {
+          if (
+            !blame ||
+            this.requestSeq.get(key) !== seq ||
+            !this.activeUris.has(key) ||
+            doc.isClosed ||
+            doc.version !== docVersion
+          ) {
             return;
           }
           this.setCachedBlame(key, blame, docVersion);
-          const editor = vscode.window.visibleTextEditors.find(
-            (e) => e.document.uri.toString() === key
-          );
-          if (editor) {
-            this.applyDecorations(editor, blame);
-            onUpdated?.(editor);
+          for (const editor of vscode.window.visibleTextEditors) {
+            if (editor.document.uri.toString() === key) {
+              this.applyDecorations(editor, blame);
+              onUpdated?.(editor);
+            }
           }
         })
         .catch(() => {
           // Ignore transient worker errors during rapid edits
         });
-    }, EDIT_DEBOUNCE_MS);
+    }, delay);
 
     this.editTimers.set(key, timer);
   }
@@ -559,13 +526,32 @@ export class RevisionDecorator implements vscode.Disposable {
         colorContext
       );
       const marginText = showAnyMarginText
-        ? formatEndOfLineAnnotation(commit, marginOptionsConfig, nowSeconds)
+        ? formatMarginAnnotation(commit, marginOptionsConfig, nowSeconds)
         : '';
       commitVisuals.set(commit.hash, {
         solidHex: color.solidHex,
         tintRgba: color.tintRgba,
         isUncommitted: commit.isUncommitted,
         marginText,
+      });
+    }
+
+    // `mapWorkingText` omits UNCOMMITTED_HASH from the shared HEAD commits map;
+    // ensure uncommitted lines still get an aligned left-margin column entry.
+    if (showAnyMarginText && !commitVisuals.has(UNCOMMITTED_HASH)) {
+      const uncommitted = createUncommittedCommit();
+      const color = getRevisionColor(
+        uncommitted,
+        colorMode,
+        blame.minAuthorTime,
+        blame.maxAuthorTime,
+        colorContext
+      );
+      commitVisuals.set(UNCOMMITTED_HASH, {
+        solidHex: color.solidHex,
+        tintRgba: color.tintRgba,
+        isUncommitted: true,
+        marginText: formatMarginAnnotation(uncommitted, marginOptionsConfig, nowSeconds),
       });
     }
 
@@ -638,8 +624,11 @@ export class RevisionDecorator implements vscode.Disposable {
         break;
       }
 
-      // Skip uncommitted lines so VS Code's built-in SCM diff bar renders them cleanly
-      if (run.commit.isUncommitted) {
+      const isUncommitted = run.commit.isUncommitted;
+
+      // Skip gutter icon bar for uncommitted lines so VS Code's built-in SCM diff bar
+      // renders cleanly; still emit the fixed-width left margin column when enabled.
+      if (isUncommitted && !state.showAnyMarginText) {
         continue;
       }
 
@@ -657,44 +646,46 @@ export class RevisionDecorator implements vscode.Disposable {
         const lineIdx = ln - 1;
         const range = new vscode.Range(lineIdx, 0, lineIdx, 0);
 
-        let shape: GutterSegmentShape = 'middle';
-        if (run.startLine === run.endLine) {
-          shape = 'single';
-        } else if (ln === run.startLine) {
-          shape = 'top';
-        } else if (ln === run.endLine) {
-          shape = 'bottom';
-        }
-
-        const glyphType = this.getOrCreateGlyphType(solidHex, shape);
-        let list = glyphRangesByType.get(glyphType);
-        if (!list) {
-          list = [];
-          glyphRangesByType.set(glyphType, list);
-        }
-        list.push(range);
-
-        // Render ID / Author / Date at end-of-line (`after`) on non-empty lines so
-        // code indentation, column 0, and typing are never affected.
-        if (state.showAnyMarginText && visual?.marginText) {
-          const textLine = doc.lineAt(lineIdx);
-          if (!textLine.isEmptyOrWhitespace) {
-            const endCol = textLine.text.length;
-            inlineOptions.push({
-              range: new vscode.Range(lineIdx, endCol, lineIdx, endCol),
-              hoverMessage,
-              renderOptions: {
-                after: {
-                  contentText: visual.marginText,
-                  backgroundColor: tintRgba,
-                  color: new vscode.ThemeColor('editorCodeLens.foreground'),
-                  border: `solid; border-width: 0 0 0 2px; border-color: ${solidHex}`,
-                  margin: '0 0 0 24px',
-                  textDecoration: 'none; padding: 0 6px; font-style: normal;',
-                },
-              },
-            });
+        if (!isUncommitted) {
+          let shape: GutterSegmentShape = 'middle';
+          if (run.startLine === run.endLine) {
+            shape = 'single';
+          } else if (ln === run.startLine) {
+            shape = 'top';
+          } else if (ln === run.endLine) {
+            shape = 'bottom';
           }
+
+          const glyphType = this.getOrCreateGlyphType(solidHex, shape);
+          let list = glyphRangesByType.get(glyphType);
+          if (!list) {
+            list = [];
+            glyphRangesByType.set(glyphType, list);
+          }
+          list.push(range);
+        }
+
+        // Render ID / Author / Date as fixed-width aligned left-margin columns (`before`)
+        // on every line — including empty and uncommitted lines — just like Eclipse.
+        if (state.showAnyMarginText && visual?.marginText) {
+          inlineOptions.push({
+            range,
+            hoverMessage,
+            renderOptions: {
+              before: {
+                contentText: visual.marginText,
+                backgroundColor: isUncommitted
+                  ? 'rgba(110, 178, 148, 0.10)'
+                  : tintRgba,
+                color: new vscode.ThemeColor('editorCodeLens.foreground'),
+                border: `solid; border-width: 0 0 0 2px; border-color: ${
+                  isUncommitted ? 'rgba(110, 178, 148, 0.55)' : solidHex
+                }`,
+                margin: '0 10px 0 0',
+                textDecoration: 'none; padding: 0 6px 0 4px; font-style: normal;',
+              },
+            },
+          });
         }
       }
     }
@@ -769,6 +760,7 @@ export class RevisionDecorator implements vscode.Disposable {
     const created = vscode.window.createTextEditorDecorationType({
       gutterIconPath: iconUri,
       gutterIconSize: '100% 100%',
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
     });
 
     this.glyphTypePool.set(poolKey, created);
@@ -836,16 +828,6 @@ export class RevisionDecorator implements vscode.Disposable {
     this.glyphTypePool.clear();
     this.inlineAnnotationDecorationType.dispose();
   }
-}
-
-function countNewlines(text: string): number {
-  let count = 0;
-  let idx = text.indexOf('\n');
-  while (idx !== -1) {
-    count++;
-    idx = text.indexOf('\n', idx + 1);
-  }
-  return count;
 }
 
 function createUncommittedCommit(): CommitRevisionInfo {

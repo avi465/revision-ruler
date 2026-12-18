@@ -321,7 +321,7 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
-  // Event: Live edits -> O(K) incremental run update (fallback to worker Myers diff on undo/redo)
+  // Event: Live edits -> exact worker-thread Myers diff sync against HEAD (zero git spawns)
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument((event) => {
       if (decorator.isActive(event.document.uri) && event.contentChanges.length > 0) {

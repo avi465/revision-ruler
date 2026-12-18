@@ -1,6 +1,6 @@
 import * as assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { UNCOMMITTED_HASH } from '../git/blameParser';
+import { findLineInRuns, UNCOMMITTED_HASH } from '../git/blameParser';
 import {
   computeLineMapping,
   mapBlameRunsToWorking,
@@ -94,5 +94,67 @@ describe('lineDiff', () => {
     assert.equal(mapping[37], 0);
     assert.equal(mapping[100], 0);
     assert.equal(mapping[101], 101);
+  });
+
+  it('preserves adjacent committed lines across Enter, full-line delete, and manual revert', () => {
+    const c1 = makeCommit('1111111');
+    const c2 = makeCommit('2222222');
+    const uncommitted = makeCommit('0', true);
+
+    const headRuns: BlameRun[] = [
+      { startLine: 1, endLine: 2, origStartLine: 1, commit: c1 },
+      { startLine: 3, endLine: 4, origStartLine: 3, commit: c2 },
+    ];
+    const head = ['const a = 1;', 'const b = 2;', 'const c = 3;', 'const d = 4;'];
+
+    // Enter at end of line 2 -> only new blank line 3 is uncommitted
+    const enterAfter = ['const a = 1;', 'const b = 2;', '', 'const c = 3;', 'const d = 4;'];
+    const mappedAfter = mapBlameRunsToWorking(
+      headRuns,
+      computeLineMapping(head, enterAfter),
+      uncommitted
+    );
+    assert.deepEqual(
+      mappedAfter.map((r) => [r.startLine, r.endLine, r.commit.isUncommitted]),
+      [
+        [1, 2, false],
+        [3, 3, true],
+        [4, 5, false],
+      ]
+    );
+
+    // Enter at start of line 1 -> only new blank line 1 is uncommitted; old lines 1..4 shift to 2..5
+    const enterBeforeFirst = ['', 'const a = 1;', 'const b = 2;', 'const c = 3;', 'const d = 4;'];
+    const mappedBeforeFirst = mapBlameRunsToWorking(
+      headRuns,
+      computeLineMapping(head, enterBeforeFirst),
+      uncommitted
+    );
+    assert.equal(findLineInRuns(mappedBeforeFirst, 1)?.commit.isUncommitted, true);
+    assert.equal(findLineInRuns(mappedBeforeFirst, 2)?.commit.hash, c1.hash);
+    assert.equal(findLineInRuns(mappedBeforeFirst, 4)?.commit.hash, c2.hash);
+    assert.deepEqual(
+      Array.from(computeLineMapping(head, enterBeforeFirst)),
+      [0, 1, 2, 3, 4]
+    );
+
+    // Full-line delete of line 2 -> shifted line 3 (now line 2) stays committed with zero uncommitted lines
+    const deleted = ['const a = 1;', 'const c = 3;', 'const d = 4;'];
+    const mappedDeleted = mapBlameRunsToWorking(
+      headRuns,
+      computeLineMapping(head, deleted),
+      uncommitted
+    );
+    assert.deepEqual(
+      mappedDeleted.map((r) => [r.startLine, r.endLine, r.commit.shortHash, r.commit.isUncommitted]),
+      [
+        [1, 1, '1111111', false],
+        [2, 3, '2222222', false],
+      ]
+    );
+
+    // Manual Backspace back to exact HEAD content -> zero uncommitted lines
+    const revertedMapping = computeLineMapping(head, [...head]);
+    assert.deepEqual(Array.from(revertedMapping), [1, 2, 3, 4]);
   });
 });

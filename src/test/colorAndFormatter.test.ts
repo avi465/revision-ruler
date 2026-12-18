@@ -171,4 +171,33 @@ describe('formatter', () => {
     );
     assert.equal(text, 'a1b2c3d • Alice Dev • 2h');
   });
+
+  it('keeps identical fixed column widths between committed and uncommitted margin labels', () => {
+    const now = 1700000000;
+    const opts = {
+      showRevisionId: true,
+      showAuthor: true,
+      showDate: true,
+      authorMaxLength: 16,
+      dateFormat: 'relative' as const,
+    };
+    const committed = formatMarginAnnotation(
+      makeCommit({ author: 'Alice', authorTime: now - 7200 }),
+      opts,
+      now
+    );
+    const longAuthor = formatMarginAnnotation(
+      makeCommit({ author: 'A Very Long Developer Name', authorTime: now - 300 * 86400 }),
+      opts,
+      now
+    );
+    const uncommitted = formatMarginAnnotation(
+      makeCommit({ isUncommitted: true, shortHash: 'working', author: 'Uncommitted' }),
+      opts,
+      now
+    );
+
+    assert.equal(committed.length, uncommitted.length);
+    assert.equal(longAuthor.length, uncommitted.length);
+  });
 });

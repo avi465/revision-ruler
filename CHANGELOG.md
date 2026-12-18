@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.1
+
+Bug-fix and Eclipse-alignment update for **Revision Ruler**.
+
+### Fixes & Changes
+- **Accurate Realtime Glyph Sync**: Replaced naive range-shifting on live edits with debounced worker-thread Myers line diffing against `HEAD` (`50ms` default, `140ms` for files over 5,000 lines, zero `git` spawns). Fixes extra unchanged lines showing as edited when pressing Enter at line boundaries, deleting full lines, backspacing back to `HEAD`, or editing right after undo/redo.
+- **Race-Condition Guards & Split Editors**: Added `doc.version` and request-sequence guards across initial load, viewport fast-path, and prefetch so stale responses never overwrite newer edits; repaints all visible split editors showing the edited file.
+- **Eclipse-Style Left Margin Columns**: Optional **Revision ID**, **Author Name**, and **Commit Date** fields now render in fixed-width, aligned left-margin columns beside line numbers (`before:`) instead of end-of-line (`after:`), matching Eclipse. Empty and uncommitted lines keep identical column widths so code stays vertically aligned while preserving VS Code's SCM diff bar.
+- **Tighter Decoration Anchoring**: Uses `ClosedClosed` `rangeBehavior` for gutter bars and margin columns so typing at column 0 never stretches decorations transiently.
+
 ## 1.1.0
 
 Performance, memory, and UI responsiveness update for **Revision Ruler**.

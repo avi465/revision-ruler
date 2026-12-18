@@ -2,7 +2,7 @@
   "name": "revision-ruler",
   "displayName": "Revision Ruler",
   "description": "Fast, Eclipse-style Git revision ruler beside line numbers with color-by-author/age/commit, rich hover cards, and realtime worker-thread diff mapping.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "avinash-karmjit",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -326,17 +326,17 @@
         "eclipseRevisionInfo.showRevisionId": {
           "type": "boolean",
           "default": false,
-          "description": "Show short revision IDs inline at the end of lines (off by default like Eclipse)."
+          "description": "Show short revision IDs in the left ruler margin beside line numbers (off by default, Eclipse style)."
         },
         "eclipseRevisionInfo.showAuthor": {
           "type": "boolean",
           "default": false,
-          "description": "Show author names inline at the end of lines (off by default like Eclipse)."
+          "description": "Show author names in the left ruler margin beside line numbers (off by default, Eclipse style)."
         },
         "eclipseRevisionInfo.showDate": {
           "type": "boolean",
           "default": false,
-          "description": "Show commit dates inline at the end of lines (off by default like Eclipse)."
+          "description": "Show commit dates in the left ruler margin beside line numbers (off by default, Eclipse style)."
         }
       }
     }
