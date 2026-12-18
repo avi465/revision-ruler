@@ -2,6 +2,11 @@ import { BlameRun, CommitRevisionInfo, FileBlameResult, LineBlameInfo } from './
 
 export const UNCOMMITTED_HASH = '0000000000000000000000000000000000000000';
 
+export interface ParsedPorcelainWithLines {
+  blame: FileBlameResult;
+  lines: string[];
+}
+
 /**
  * Zero-regex, single-pass `git blame --porcelain` parser that directly produces
  * run-length encoded `BlameRun[]` intervals instead of one object per line.
@@ -21,13 +26,41 @@ export function parsePorcelainBlame(
   );
 }
 
+/**
+ * Parses `git blame --porcelain` while also extracting the exact source lines
+ * from `\t<line>` records so callers avoid spawning a separate `git show`.
+ */
+export function parsePorcelainBlameWithLines(
+  rawOutput: string,
+  repoRoot: string,
+  relativePath: string
+): ParsedPorcelainWithLines {
+  const lines: string[] = [];
+  const blame = parsePorcelainScan(
+    rawOutput,
+    repoRoot,
+    relativePath,
+    [],
+    new Map<string, CommitRevisionInfo>(),
+    0,
+    lines
+  );
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i] === undefined) {
+      lines[i] = '';
+    }
+  }
+  return { blame, lines };
+}
+
 function parsePorcelainScan(
   rawOutput: string,
   repoRoot: string,
   relativePath: string,
   runs: BlameRun[],
   commitsMap: Map<string, CommitRevisionInfo>,
-  maxFinalLine: number
+  maxFinalLine: number,
+  collectedLines?: string[]
 ): FileBlameResult {
   const len = rawOutput.length;
   let pos = 0;
@@ -106,6 +139,9 @@ function parsePorcelainScan(
 
       if (metaStart < metaEnd && rawOutput.charCodeAt(metaStart) === 9) {
         // '\t' -> reached source line, hunk done
+        if (collectedLines) {
+          collectedLines[finalLine - 1] = rawOutput.slice(metaStart + 1, metaEnd);
+        }
         break;
       }
 

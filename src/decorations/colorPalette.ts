@@ -136,20 +136,24 @@ export function getRevisionColor(
 }
 
 export function getPaletteColorByIndex(index: number): RevisionColor {
-  const safeIdx = Math.abs(index);
-  if (safeIdx < ECLIPSE_MUTED_PALETTE.length) {
-    const [r, g, b] = ECLIPSE_MUTED_PALETTE[safeIdx];
-    return rgbToRevisionColor(r, g, b);
-  }
-  const hue = (safeIdx * 137.508) % 360;
-  const lightness = safeIdx % 2 === 0 ? 0.60 : 0.52;
-  const [r, g, b] = hslToRgb(hue, 0.36, lightness);
+  const safeIdx = Math.abs(index) % ECLIPSE_MUTED_PALETTE.length;
+  const [r, g, b] = ECLIPSE_MUTED_PALETTE[safeIdx];
   return rgbToRevisionColor(r, g, b);
 }
 
 /**
+ * Returns the primary palette hex colors for pre-warming gutter decoration types.
+ */
+export function getWarmupPaletteHexes(): string[] {
+  return ECLIPSE_MUTED_PALETTE.map(([r, g, b]) => rgbToRevisionColor(r, g, b).solidHex);
+}
+
+const COMBINED_HUE_COUNT = 16;
+
+/**
  * Eclipse "Combined (Author + Date)" mode:
- * Each author gets a muted hue, and commit age gently shades saturation/lightness.
+ * Each author gets a muted hue (quantized to 16 distinct hues so decoration types stay bounded),
+ * and commit age gently shades saturation/lightness.
  */
 export function getCombinedAuthorDateColor(
   commit: CommitRevisionInfo,
@@ -158,10 +162,11 @@ export function getCombinedAuthorDateColor(
   authorIndex?: number,
   rankRatioOverride?: number
 ): RevisionColor {
-  const hue =
+  const hueBucket =
     authorIndex !== undefined
-      ? (authorIndex * 137.508) % 360
-      : (fnv1a(getAuthorKey(commit)) * 137.508) % 360;
+      ? Math.abs(authorIndex) % COMBINED_HUE_COUNT
+      : fnv1a(getAuthorKey(commit)) % COMBINED_HUE_COUNT;
+  const hue = (hueBucket * 137.508) % 360;
 
   const span = maxTime - minTime;
   const timeRatio =
@@ -199,20 +204,20 @@ export function getAgeHeatmapColor(
   const bucket = Math.min(HEATMAP_BUCKETS - 1, Math.floor(rawRatio * HEATMAP_BUCKETS));
   const ratio = bucket / Math.max(1, HEATMAP_BUCKETS - 1);
 
-  // Muted slate blue (108, 146, 194) -> Warm sand (194, 168, 108) -> Muted coral (198, 122, 114)
+  // GitLens-inspired age heatmap: Cool steel blue (79, 123, 182) -> Warm gold (201, 166, 91) -> Warm orange-coral (230, 126, 69)
   let r: number;
   let g: number;
   let b: number;
   if (ratio < 0.5) {
     const t = ratio * 2;
-    r = Math.round(108 + (194 - 108) * t);
-    g = Math.round(146 + (168 - 146) * t);
-    b = Math.round(194 + (108 - 194) * t);
+    r = Math.round(79 + (201 - 79) * t);
+    g = Math.round(123 + (166 - 123) * t);
+    b = Math.round(182 + (91 - 182) * t);
   } else {
     const t = (ratio - 0.5) * 2;
-    r = Math.round(194 + (198 - 194) * t);
-    g = Math.round(168 + (122 - 168) * t);
-    b = Math.round(108 + (114 - 108) * t);
+    r = Math.round(201 + (230 - 201) * t);
+    g = Math.round(166 + (126 - 166) * t);
+    b = Math.round(91 + (69 - 91) * t);
   }
 
   return rgbToRevisionColor(r, g, b);
@@ -227,11 +232,11 @@ export function getHashedColor(key: string): RevisionColor {
 export type GutterSegmentShape = 'single' | 'top' | 'middle' | 'bottom';
 
 /**
- * Slim Eclipse-style glyph margin SVG bar:
- * - Centered slim vertical bar (`x=36, width=28` -> ~5px wide) with generous ruler spacing
- * - Connected seamlessly across lines of the same commit (`top` -> `middle` -> `bottom`)
- * - Crisp horizontal gap between separate commit hunks (`7%` top/bottom inset)
- * - Soft `fill-opacity="0.82"` so colors stay calm and non-intrusive.
+ * GitLens-style slim gutter heatmap SVG bar:
+ * - Positioned flush on the right edge of the glyph margin (`x=82, width=16`, ~3px wide),
+ *   sitting immediately adjacent to the line numbers without obstructing breakpoints or shifting code indent.
+ * - Connected seamlessly across lines of the same commit (`top` -> `middle` -> `bottom`).
+ * - Crisp 4-unit boundary separation between distinct commit hunks.
  */
 export function buildGutterBarSvgDataUri(
   hexColor: string,
@@ -241,19 +246,19 @@ export function buildGutterBarSvgDataUri(
   let y = 0;
   let height = 100;
   if (shape === 'single') {
-    y = 7;
-    height = 86;
+    y = 4;
+    height = 92;
   } else if (shape === 'top') {
-    y = 7;
-    height = 93;
+    y = 4;
+    height = 96;
   } else if (shape === 'bottom') {
     y = 0;
-    height = 93;
+    height = 96;
   }
 
   const body = isUncommitted
-    ? `<rect x="36" y="${y}" width="28" height="${Math.round(height * 0.42)}" fill="${hexColor}" fill-opacity="0.82"/><rect x="36" y="${y + Math.round(height * 0.56)}" width="28" height="${Math.round(height * 0.44)}" fill="${hexColor}" fill-opacity="0.82"/>`
-    : `<rect x="36" y="${y}" width="28" height="${height}" fill="${hexColor}" fill-opacity="0.82"/>`;
+    ? `<rect x="82" y="${y}" width="16" height="${Math.round(height * 0.42)}" fill="${hexColor}" fill-opacity="0.90"/><rect x="82" y="${y + Math.round(height * 0.58)}" width="16" height="${Math.round(height * 0.42)}" fill="${hexColor}" fill-opacity="0.90"/>`
+    : `<rect x="82" y="${y}" width="16" height="${height}" fill="${hexColor}" fill-opacity="0.90"/>`;
 
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" preserveAspectRatio="none">` +

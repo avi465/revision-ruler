@@ -93,6 +93,44 @@ export function formatMarginAnnotation(
   return parts.join(' ').replace(/ /g, '\u00A0');
 }
 
+/**
+ * Formats compact GitLens-style end-of-line (`after`) annotation for enabled fields.
+ * Uses clean separators without padding spaces so it never disturbs code alignment.
+ */
+export function formatEndOfLineAnnotation(
+  commit: CommitRevisionInfo,
+  options: MarginDisplayOptions,
+  nowSeconds = Math.floor(Date.now() / 1000)
+): string {
+  if (!options.showRevisionId && !options.showAuthor && !options.showDate) {
+    return '';
+  }
+
+  const parts: string[] = [];
+
+  if (options.showRevisionId) {
+    parts.push(commit.isUncommitted ? 'working' : commit.shortHash);
+  }
+
+  if (options.showAuthor) {
+    const rawAuthor = (commit.isUncommitted ? 'Uncommitted' : commit.author).trim();
+    const author =
+      rawAuthor.length <= options.authorMaxLength
+        ? rawAuthor
+        : `${rawAuthor.slice(0, Math.max(1, options.authorMaxLength - 1))}…`;
+    parts.push(author);
+  }
+
+  if (options.showDate) {
+    const rawDate = commit.isUncommitted
+      ? 'now'
+      : formatTimestamp(commit.authorTime, options.dateFormat, nowSeconds);
+    parts.push(rawDate);
+  }
+
+  return parts.join(' • ');
+}
+
 function truncatePad(text: string, maxLen: number): string {
   const clean = text.trim();
   if (clean.length <= maxLen) {

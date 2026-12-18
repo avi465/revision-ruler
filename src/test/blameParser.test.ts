@@ -6,6 +6,7 @@ import {
   lowerBoundRun,
   parseBatchCommitMessages,
   parsePorcelainBlame,
+  parsePorcelainBlameWithLines,
   UNCOMMITTED_HASH,
 } from '../git/blameParser';
 
@@ -92,6 +93,32 @@ describe('parsePorcelainBlame', () => {
 
     assert.equal(lowerBoundRun(result.runs, 3), 1);
     assert.equal(findLineInRuns(result.runs, 99), undefined);
+  });
+
+  it('extracts source lines cleanly in parsePorcelainBlameWithLines without extra git show', () => {
+    const hashA = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+    const sample = [
+      `${hashA} 1 1 3`,
+      'author Alice Dev',
+      'author-mail <alice@example.com>',
+      'author-time 1700000000',
+      'author-tz +0000',
+      'committer Alice Dev',
+      'committer-mail <alice@example.com>',
+      'committer-time 1700000000',
+      'committer-tz +0000',
+      'summary Init',
+      'filename src/index.ts',
+      '\tline one',
+      `${hashA} 2 2`,
+      '\t',
+      `${hashA} 3 3`,
+      '\tline three',
+    ].join('\n');
+
+    const { blame, lines } = parsePorcelainBlameWithLines(sample, '/repo', 'src/index.ts');
+    assert.equal(blame.lineCount, 3);
+    assert.deepEqual(lines, ['line one', '', 'line three']);
   });
 
   it('splits and shifts RLE runs cleanly during live edits via applyEditToRuns', () => {

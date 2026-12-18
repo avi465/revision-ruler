@@ -182,38 +182,6 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand('eclipseRevisionInfo.hideDate', () =>
       setBoolSetting(decorator, 'showDate', false, 'Commit date in margin: Hidden')
-    ),
-    vscode.commands.registerCommand('eclipseRevisionInfo.enableHighlightSameCommit', () =>
-      setBoolSetting(
-        decorator,
-        'highlightSameCommit',
-        true,
-        'Same-commit line highlight: Enabled'
-      )
-    ),
-    vscode.commands.registerCommand('eclipseRevisionInfo.disableHighlightSameCommit', () =>
-      setBoolSetting(
-        decorator,
-        'highlightSameCommit',
-        false,
-        'Same-commit line highlight: Disabled'
-      )
-    ),
-    vscode.commands.registerCommand('eclipseRevisionInfo.enableLineHover', () =>
-      setBoolSetting(
-        decorator,
-        'showLineHover',
-        true,
-        'Revision hover on code lines: Enabled'
-      )
-    ),
-    vscode.commands.registerCommand('eclipseRevisionInfo.disableLineHover', () =>
-      setBoolSetting(
-        decorator,
-        'showLineHover',
-        false,
-        'Revision hover on code lines: Disabled'
-      )
     )
   );
 
@@ -325,21 +293,17 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeActiveTextEditor(async (editor) => {
       decorator.syncActiveContextKey(editor);
       if (editor) {
-        const autoEnable = vscode.workspace
-          .getConfiguration('eclipseRevisionInfo')
-          .get<boolean>('autoEnable', false);
-
-        if (autoEnable && !decorator.isActive(editor.document.uri)) {
-          await decorator.enableForEditor(editor, false, false);
-        } else if (decorator.isActive(editor.document.uri)) {
+        if (decorator.isActive(editor.document.uri)) {
           await decorator.refreshEditor(editor, false);
+        } else {
+          decorator.schedulePrefetch(editor);
         }
       }
       statusBar.update(editor);
     })
   );
 
-  // Event: Scroll / viewport changed -> strict 20-line overscan window
+  // Event: Scroll / viewport changed -> virtualized viewport window (when needed)
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorVisibleRanges((event) => {
       if (decorator.isActive(event.textEditor.document.uri)) {
@@ -348,21 +312,20 @@ export function activate(context: vscode.ExtensionContext): void {
     })
   );
 
-  // Event: Cursor / selection moved -> O(1) same-commit highlight & status bar
+  // Event: Cursor / selection moved -> O(1) status bar update
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection((event) => {
       if (decorator.isActive(event.textEditor.document.uri)) {
-        decorator.updateSameCommitHighlight(event.textEditor);
         statusBar.update(event.textEditor);
       }
     })
   );
 
-  // Event: Live edits -> Worker thread Myers diff against cached HEAD (zero git spawns)
+  // Event: Live edits -> O(K) incremental run update (fallback to worker Myers diff on undo/redo)
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument((event) => {
       if (decorator.isActive(event.document.uri) && event.contentChanges.length > 0) {
-        decorator.handleTextDocumentChange(event.document, (editor) => {
+        decorator.handleTextDocumentChange(event, (editor) => {
           statusBar.update(editor);
         });
       }
@@ -381,27 +344,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (event.affectsConfiguration('eclipseRevisionInfo')) {
         decorator.syncSettingContextKeys();
-        const forceGit = event.affectsConfiguration('eclipseRevisionInfo.ignoreWhitespace');
-        await decorator.refreshAllVisibleEditors(forceGit);
+        await decorator.refreshAllVisibleEditors(false);
         statusBar.update(vscode.window.activeTextEditor);
       }
     })
   );
 
-  // Initial context keys
+  // Initial context keys (worker and decorations are created lazily on first use)
   decorator.syncSettingContextKeys();
-  const initialEditor = vscode.window.activeTextEditor;
-  decorator.syncActiveContextKey(initialEditor);
-  if (initialEditor) {
-    const autoEnable = vscode.workspace
-      .getConfiguration('eclipseRevisionInfo')
-      .get<boolean>('autoEnable', false);
-    if (autoEnable) {
-      void decorator.enableForEditor(initialEditor, false, false).then(() => {
-        statusBar.update(initialEditor);
-      });
-    }
-  }
+  decorator.syncActiveContextKey(vscode.window.activeTextEditor);
 }
 
 export function deactivate(): void {
@@ -494,13 +445,10 @@ async function resolveRevisionTarget(
 
   let blame = decorator.getBlameResult(fileUri);
   if (!blame) {
-    const ignoreWhitespace = vscode.workspace
-      .getConfiguration('eclipseRevisionInfo')
-      .get<boolean>('ignoreWhitespace', false);
     const loaded = await workerClient.loadHeadBlame(
       fileUri.fsPath,
       undefined,
-      ignoreWhitespace,
+      false,
       false
     );
     if (!loaded) {

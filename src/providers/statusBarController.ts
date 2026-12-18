@@ -15,10 +15,7 @@ export class StatusBarController implements vscode.Disposable {
   }
 
   public update(editor?: vscode.TextEditor): void {
-    const config = vscode.workspace.getConfiguration('eclipseRevisionInfo');
-    const showStatusBar = config.get<boolean>('showStatusBar', true);
-
-    if (!showStatusBar || !editor || !this.decorator.isActive(editor.document.uri)) {
+    if (!editor || !this.decorator.isActive(editor.document.uri)) {
       this.statusItem.hide();
       return;
     }
@@ -44,8 +41,7 @@ export class StatusBarController implements vscode.Disposable {
       return;
     }
 
-    const dateFormat = config.get<'relative' | 'iso' | 'local'>('dateFormat', 'relative');
-    const rel = formatTimestamp(commit.authorTime, dateFormat);
+    const rel = formatTimestamp(commit.authorTime, 'relative');
 
     this.statusItem.text = `$(git-commit) ${commit.shortHash} • ${commit.author} (${rel})`;
     this.statusItem.tooltip =

@@ -67,10 +67,41 @@ describe('BlameWorkerClient integration', () => {
       assert.equal(findLineInRuns(mapped.runs, 4)?.commit.hash, secondHash);
       assert.equal(findLineInRuns(mapped.runs, 5)?.commit.hash, firstHash);
 
+      const partial = await client.loadViewportBlame(sampleFile, 2, 2, false);
+      assert.ok(partial);
+      assert.equal(findLineInRuns(partial.runs, 2)?.commit.hash, secondHash);
+
       const untracked = path.join(tmpRepo, 'NewFile.java');
       fs.writeFileSync(untracked, 'class NewFile {}\n', 'utf8');
       const untrackedRes = await client.loadHeadBlame(untracked, undefined, false, false);
       assert.equal(untrackedRes, null);
+    } finally {
+      await client.disposeAsync();
+    }
+  });
+
+  it('spawns worker lazily, shuts down when idle, and respawns cleanly on demand', async () => {
+    const client = new BlameWorkerClient(120);
+    try {
+      assert.equal(client.isRunning(), false, 'worker must not spawn on construction');
+
+      client.cancelFile(sampleFile);
+      assert.equal(client.isRunning(), false, 'cancelFile must not spawn worker');
+
+      await client.invalidateFile(sampleFile);
+      assert.equal(client.isRunning(), false, 'invalidateFile must not spawn worker');
+
+      const blame = await client.loadHeadBlame(sampleFile, undefined, false, false);
+      assert.ok(blame);
+      assert.equal(client.isRunning(), true, 'worker should be running after request');
+
+      client.setHasActiveEditors(false);
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      assert.equal(client.isRunning(), false, 'worker should terminate after idle timeout');
+
+      const reloaded = await client.loadHeadBlame(sampleFile, undefined, false, false);
+      assert.ok(reloaded);
+      assert.equal(client.isRunning(), true, 'worker should respawn seamlessly on next request');
     } finally {
       await client.disposeAsync();
     }

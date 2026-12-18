@@ -83,7 +83,8 @@ export function computeLineMapping(
   let foundD = -1;
 
   for (let d = 0; d <= maxD; d++) {
-    trace.push(v.slice());
+    // Store only the active diagonal band [-d, d] instead of the entire 2*maxD+1 buffer.
+    trace.push(d > 0 ? v.slice(offset - d, offset + d + 1) : new Int32Array(0));
     for (let k = -d; k <= d; k += 2) {
       let x: number;
       if (k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])) {
@@ -118,16 +119,17 @@ export function computeLineMapping(
   let y = midCurLen;
   for (let d = foundD; d > 0; d--) {
     const prevV = trace[d];
+    const prevOffset = d;
     const k = x - y;
 
     let prevK: number;
-    if (k === -d || (k !== d && prevV[offset + k - 1] < prevV[offset + k + 1])) {
+    if (k === -d || (k !== d && prevV[prevOffset + k - 1] < prevV[prevOffset + k + 1])) {
       prevK = k + 1;
     } else {
       prevK = k - 1;
     }
 
-    const prevX = prevV[offset + prevK];
+    const prevX = prevV[prevOffset + prevK];
     const prevY = prevX - prevK;
 
     while (x > prevX && y > prevY) {

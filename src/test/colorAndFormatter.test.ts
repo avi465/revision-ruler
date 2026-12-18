@@ -7,7 +7,11 @@ import {
   getCombinedAuthorDateColor,
   getRevisionColor,
 } from '../decorations/colorPalette';
-import { formatMarginAnnotation, formatTimestamp } from '../decorations/formatter';
+import {
+  formatEndOfLineAnnotation,
+  formatMarginAnnotation,
+  formatTimestamp,
+} from '../decorations/formatter';
 import { CommitRevisionInfo, FileBlameResult } from '../git/types';
 
 function makeCommit(overrides: Partial<CommitRevisionInfo> = {}): CommitRevisionInfo {
@@ -93,18 +97,18 @@ describe('colorPalette', () => {
     assert.ok(newest.r > newest.b, 'newest commit should lean warm orange/red');
   });
 
-  it('builds slim Eclipse hunk-connected SVG data URIs with centered ruler margin padding', () => {
+  it('builds slim GitLens-style gutter SVG data URIs aligned beside line numbers', () => {
     const single = decodeURIComponent(buildGutterBarSvgDataUri('#6e94c4', false, 'single'));
     const top = decodeURIComponent(buildGutterBarSvgDataUri('#6e94c4', false, 'top'));
     const middle = decodeURIComponent(buildGutterBarSvgDataUri('#6e94c4', false, 'middle'));
     const bottom = decodeURIComponent(buildGutterBarSvgDataUri('#6e94c4', false, 'bottom'));
 
     assert.ok(single.includes('viewBox="0 0 100 100"'));
-    assert.ok(single.includes('x="36" y="7" width="28" height="86"'));
-    assert.ok(top.includes('x="36" y="7" width="28" height="93"'));
-    assert.ok(middle.includes('x="36" y="0" width="28" height="100"'));
-    assert.ok(bottom.includes('x="36" y="0" width="28" height="93"'));
-    assert.ok(single.includes('fill-opacity="0.82"'));
+    assert.ok(single.includes('x="82" y="4" width="16" height="92"'));
+    assert.ok(top.includes('x="82" y="4" width="16" height="96"'));
+    assert.ok(middle.includes('x="82" y="0" width="16" height="100"'));
+    assert.ok(bottom.includes('x="82" y="0" width="16" height="96"'));
+    assert.ok(single.includes('fill-opacity="0.90"'));
   });
 });
 
@@ -149,5 +153,22 @@ describe('formatter', () => {
     assert.ok(text.includes('Alice'));
     assert.ok(text.includes('2h'));
     assert.ok(!text.includes(' '), 'spaces should be replaced with NBSP');
+  });
+
+  it('formats GitLens-style end-of-line annotations cleanly without padding spaces', () => {
+    const now = 1700000000;
+    const commit = makeCommit({ author: 'Alice Dev', authorTime: now - 7200 });
+    const text = formatEndOfLineAnnotation(
+      commit,
+      {
+        showRevisionId: true,
+        showAuthor: true,
+        showDate: true,
+        authorMaxLength: 16,
+        dateFormat: 'relative',
+      },
+      now
+    );
+    assert.equal(text, 'a1b2c3d • Alice Dev • 2h');
   });
 });

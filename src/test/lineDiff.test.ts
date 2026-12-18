@@ -71,4 +71,28 @@ describe('lineDiff', () => {
       ]
     );
   });
+
+  it('accurately backtracks banded Myers trace across scattered multi-hunk edits', () => {
+    const head = Array.from({ length: 120 }, (_, i) => `line_${i}`);
+    const current = [...head];
+    // Multiple scattered edits to force a non-trivial edit distance d
+    current[10] = 'mod_10';
+    current.splice(35, 0, 'ins_a', 'ins_b', 'ins_c');
+    current.splice(70, 2);
+    current[100] = 'mod_100';
+
+    const mapping = computeLineMapping(head, current);
+    assert.equal(mapping.length, current.length);
+    for (let i = 0; i < mapping.length; i++) {
+      if (mapping[i] > 0) {
+        assert.equal(current[i], head[mapping[i] - 1]);
+      }
+    }
+    assert.equal(mapping[10], 0);
+    assert.equal(mapping[35], 0);
+    assert.equal(mapping[36], 0);
+    assert.equal(mapping[37], 0);
+    assert.equal(mapping[100], 0);
+    assert.equal(mapping[101], 101);
+  });
 });

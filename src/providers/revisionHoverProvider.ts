@@ -4,9 +4,9 @@ import { RevisionDecorator } from '../decorations/revisionDecorator';
 import { findLineInRuns } from '../git/blameParser';
 
 /**
- * Code-line hover provider (only active when `eclipseRevisionInfo.showLineHover` is enabled).
- * Hovering the colored revision bar or margin badge itself is handled directly by
- * `DecorationOptions.hoverMessage` at column 0 without duplicating hover cards.
+ * Line hover provider (active whenever Revision Information is enabled for a file).
+ * Hovering any line — including right beside the gutter bar at column 0 — displays
+ * the commit hover card lazily without slowing down toggle or scroll rendering.
  */
 export class RevisionHoverProvider implements vscode.HoverProvider {
   private lastCacheKey = '';
@@ -22,17 +22,6 @@ export class RevisionHoverProvider implements vscode.HoverProvider {
       return undefined;
     }
 
-    const showLineHover = vscode.workspace
-      .getConfiguration('eclipseRevisionInfo')
-      .get<boolean>('showLineHover', false);
-
-    if (!showLineHover) {
-      return undefined;
-    }
-    if (position.character === 0 && this.decorator.hasInlineHoverTarget(document.uri)) {
-      return undefined;
-    }
-
     const blame = this.decorator.getBlameResult(document.uri);
     if (!blame) {
       return undefined;
@@ -44,6 +33,7 @@ export class RevisionHoverProvider implements vscode.HoverProvider {
       return undefined;
     }
 
+    const lineRange = document.lineAt(position.line).range;
     const commit = lineBlame.commit;
     const cacheKey = `${document.uri.toString()}:${lineNumber}:${commit.hash}`;
     if (this.lastCacheKey === cacheKey && this.lastHover) {
@@ -51,7 +41,8 @@ export class RevisionHoverProvider implements vscode.HoverProvider {
     }
 
     const hover = new vscode.Hover(
-      buildRevisionHoverCard(commit, document.uri, lineNumber)
+      buildRevisionHoverCard(commit, document.uri, lineNumber),
+      lineRange
     );
     this.lastCacheKey = cacheKey;
     this.lastHover = hover;

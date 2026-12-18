@@ -2,7 +2,7 @@
   "name": "revision-ruler",
   "displayName": "Revision Ruler",
   "description": "Fast, Eclipse-style Git revision ruler beside line numbers with color-by-author/age/commit, rich hover cards, and realtime worker-thread diff mapping.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "avinash-karmjit",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -98,43 +98,27 @@
       },
       {
         "command": "eclipseRevisionInfo.showRevisionId",
-        "title": "Show Revision IDs in Margin"
+        "title": "Show Revision IDs"
       },
       {
         "command": "eclipseRevisionInfo.hideRevisionId",
-        "title": "✓ Hide Revision IDs in Margin"
+        "title": "✓ Hide Revision IDs"
       },
       {
         "command": "eclipseRevisionInfo.showAuthor",
-        "title": "Show Author Name in Margin"
+        "title": "Show Author Name"
       },
       {
         "command": "eclipseRevisionInfo.hideAuthor",
-        "title": "✓ Hide Author Name in Margin"
+        "title": "✓ Hide Author Name"
       },
       {
         "command": "eclipseRevisionInfo.showDate",
-        "title": "Show Commit Date in Margin"
+        "title": "Show Commit Date"
       },
       {
         "command": "eclipseRevisionInfo.hideDate",
-        "title": "✓ Hide Commit Date in Margin"
-      },
-      {
-        "command": "eclipseRevisionInfo.enableHighlightSameCommit",
-        "title": "Highlight Same Commit Lines"
-      },
-      {
-        "command": "eclipseRevisionInfo.disableHighlightSameCommit",
-        "title": "✓ Hide Same Commit Highlight"
-      },
-      {
-        "command": "eclipseRevisionInfo.enableLineHover",
-        "title": "Show Revision Hover on Code Lines"
-      },
-      {
-        "command": "eclipseRevisionInfo.disableLineHover",
-        "title": "✓ Hide Revision Hover on Code Lines"
+        "title": "✓ Hide Commit Date"
       },
       {
         "command": "eclipseRevisionInfo.showCommitDiff",
@@ -172,7 +156,7 @@
       "editor/title": [
         {
           "command": "eclipseRevisionInfo.toggle",
-          "when": "editorTextFocus",
+          "when": "resourceScheme == file && !isInDiffEditor",
           "group": "navigation@100"
         }
       ],
@@ -316,26 +300,6 @@
           "command": "eclipseRevisionInfo.hideDate",
           "when": "eclipseRevisionInfo.showDate",
           "group": "display@3"
-        },
-        {
-          "command": "eclipseRevisionInfo.enableHighlightSameCommit",
-          "when": "!eclipseRevisionInfo.highlightSameCommit",
-          "group": "display@4"
-        },
-        {
-          "command": "eclipseRevisionInfo.disableHighlightSameCommit",
-          "when": "eclipseRevisionInfo.highlightSameCommit",
-          "group": "display@4"
-        },
-        {
-          "command": "eclipseRevisionInfo.enableLineHover",
-          "when": "!eclipseRevisionInfo.showLineHover",
-          "group": "display@5"
-        },
-        {
-          "command": "eclipseRevisionInfo.disableLineHover",
-          "when": "eclipseRevisionInfo.showLineHover",
-          "group": "display@5"
         }
       ]
     },
@@ -351,103 +315,28 @@
             "commit"
           ],
           "enumDescriptions": [
-            "Color by Author: assign a distinct high-contrast color per author in the file.",
+            "Color by Author: assign a distinct color per author in the file.",
             "Combined (Author + Date): distinct hue per author, shaded by commit age.",
             "Color by Date: cool-to-warm age heatmap across commits.",
-            "Color by Commit: assign a distinct high-contrast color per commit cluster."
+            "Color by Commit: assign a distinct color per commit cluster."
           ],
           "default": "author",
           "description": "How revision ruler bars are color-coded."
         },
-        "eclipseRevisionInfo.rulerPosition": {
-          "type": "string",
-          "enum": [
-            "besideLineNumber",
-            "glyphMargin"
-          ],
-          "enumDescriptions": [
-            "Render a slim hoverable Eclipse-style color bar beside the line numbers with a pointer cursor and direct hover card.",
-            "Render in the outer glyph margin before the line numbers (VS Code does not dispatch hover events on the outer glyph margin)."
-          ],
-          "default": "besideLineNumber",
-          "description": "Where the vertical colored revision bar is rendered."
-        },
-        "eclipseRevisionInfo.showGutterBars": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show slim color-coded revision bars and overview ruler marks."
-        },
-        "eclipseRevisionInfo.uncommittedStyle": {
-          "type": "string",
-          "enum": [
-            "none",
-            "solid",
-            "subtle"
-          ],
-          "enumDescriptions": [
-            "Hide our revision bar on uncommitted/edited lines so VS Code's built-in green/blue diff bar handles them cleanly.",
-            "Render uncommitted lines as a solid soft-green bar.",
-            "Render uncommitted lines as a subtle translucent green bar."
-          ],
-          "default": "none",
-          "description": "How uncommitted local changes are rendered in the revision bar."
-        },
         "eclipseRevisionInfo.showRevisionId": {
           "type": "boolean",
           "default": false,
-          "description": "Show compact short revision IDs in the margin (off by default like Eclipse)."
+          "description": "Show short revision IDs inline at the end of lines (off by default like Eclipse)."
         },
         "eclipseRevisionInfo.showAuthor": {
           "type": "boolean",
           "default": false,
-          "description": "Show compact author names in the margin (off by default like Eclipse)."
+          "description": "Show author names inline at the end of lines (off by default like Eclipse)."
         },
         "eclipseRevisionInfo.showDate": {
           "type": "boolean",
           "default": false,
-          "description": "Show compact commit dates in the margin (off by default like Eclipse)."
-        },
-        "eclipseRevisionInfo.authorMaxLength": {
-          "type": "number",
-          "default": 10,
-          "minimum": 4,
-          "maximum": 24,
-          "description": "Maximum character width of author names when 'Show Author Name in Margin' is enabled."
-        },
-        "eclipseRevisionInfo.showLineHover": {
-          "type": "boolean",
-          "default": false,
-          "description": "Show revision hover popup when hovering over code lines (off by default; note VS Code does not dispatch hover events on the outer glyph margin before line numbers)."
-        },
-        "eclipseRevisionInfo.highlightSameCommit": {
-          "type": "boolean",
-          "default": false,
-          "description": "Subtly outline lines belonging to the same commit as the cursor (off by default so editor text stays crisp like Eclipse)."
-        },
-        "eclipseRevisionInfo.showStatusBar": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show the current line's revision summary in the VS Code status bar."
-        },
-        "eclipseRevisionInfo.ignoreWhitespace": {
-          "type": "boolean",
-          "default": false,
-          "description": "Ignore whitespace-only changes when blaming revisions (git blame -w). Disabling keeps blame significantly faster."
-        },
-        "eclipseRevisionInfo.autoEnable": {
-          "type": "boolean",
-          "default": false,
-          "description": "Automatically show revision information when opening files inside a Git repository."
-        },
-        "eclipseRevisionInfo.dateFormat": {
-          "type": "string",
-          "enum": [
-            "relative",
-            "iso",
-            "local"
-          ],
-          "default": "relative",
-          "description": "How dates are formatted in margin annotations and status bar."
+          "description": "Show commit dates inline at the end of lines (off by default like Eclipse)."
         }
       }
     }

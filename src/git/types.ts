@@ -1,9 +1,5 @@
 export type ColorMode = 'author' | 'combined' | 'date' | 'commit';
 
-export type RulerPosition = 'glyphMargin' | 'besideLineNumber';
-
-export type UncommittedStyle = 'solid' | 'subtle' | 'none';
-
 export type DateFormatMode = 'relative' | 'iso' | 'local';
 
 export interface MarginDisplayOptions {

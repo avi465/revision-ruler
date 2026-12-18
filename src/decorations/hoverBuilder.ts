@@ -22,11 +22,12 @@ export function buildRevisionHoverCard(
   }
 
   const relDate = formatTimestamp(commit.authorTime, 'relative');
+  const relDisplay = relDate === 'now' ? 'just now' : `${relDate} ago`;
   const exactDate = formatExactDate(commit.authorTime);
   const authorEmailPart = commit.authorEmail ? ` &lt;${escapeMarkdown(commit.authorEmail)}&gt;` : '';
 
   md.appendMarkdown(
-    `$(git-commit) **Revision \`${commit.shortHash}\`** &nbsp;•&nbsp; *${relDate} ago*\n\n`
+    `$(git-commit) **Revision \`${commit.shortHash}\`** &nbsp;•&nbsp; *${relDisplay}*\n\n`
   );
   md.appendMarkdown(
     `**Author:** ${escapeMarkdown(commit.author)}${authorEmailPart}  \n`
